@@ -10,7 +10,8 @@ PostgreSQL today. The reasoning is in [docs/](docs/).
 
 - Core booking, payments (sandbox), cancellations, expiry and events: built and tested.
 - 15 engineering scenarios: 7 done, 5 partial, 3 not built. See [docs/scenarios.md](docs/scenarios.md).
-- Web apps, Redis, RabbitMQ, WebSockets, observability and infrastructure: not built yet. See [docs/roadmap.md](docs/roadmap.md).
+- Customer web app (`apps/web`, Next.js): built. Browse, hold seats, pay in the sandbox, manage bookings.
+- Theatre and admin portals, the engineering playground, Redis, RabbitMQ, WebSockets, observability and infrastructure: not built yet. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Documentation
 
@@ -38,7 +39,12 @@ cd apps/api
 npx prisma migrate deploy
 npm run db:seed                              # idempotent; creates sample theatres, movies and shows
 npm run dev                                  # API on http://localhost:4000/api/v1
+
+cd ../web
+npm run dev                                  # customer app on http://localhost:3100
 ```
+
+The customer app calls the API, so its origin must be in the API's `ALLOWED_ORIGINS` (set in `apps/api/.env`, default `http://localhost:3100`). Port 3000 is often taken by other local apps, which is why the web app does not use it.
 
 Seeded local logins (development only, change before any shared deployment):
 `demo@cinescale.local` (customer), `manager@cinescale.local` (theatre manager),

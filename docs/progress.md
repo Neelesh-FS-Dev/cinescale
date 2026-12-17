@@ -39,23 +39,23 @@ Seven done, five partial, three not built. Details and evidence: [scenarios.md](
 
 ## Components
 
-| Component                                                                       | Status    | Notes                                                           |
-| ------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------- |
-| Shared contracts (`packages/contracts`)                                         | Built     | Zod schemas and error codes                                     |
-| API: auth, catalogue, holds, bookings, payments, outbox, sandbox, admin, health | Built     | NestJS modular monolith                                         |
-| Database schema, migrations, CHECK constraints                                  | Built     | Three databases: dev, test, load                                |
-| Seed data                                                                       | Built     | 3 theatres, 5 movies, 84 shows; fixed dev logins                |
-| Customer web app (Next.js)                                                      | Not built | Phase 4                                                         |
-| Theatre portal, super-admin portal, engineering playground                      | Not built | Phase 4                                                         |
-| Redis-backed rate limiting, cache, waiting room                                 | Not built | Phase 2                                                         |
-| RabbitMQ transport for outbox events                                            | Not built | Phase 3 (dispatch is in-process today)                          |
-| WebSocket seat updates                                                          | Not built | Phase 3                                                         |
-| Razorpay test-mode adapter                                                      | Not built | Phase 2; sandbox gateway is the only adapter                    |
-| OpenTelemetry, Prometheus, Grafana                                              | Not built | Phase 3; request ids and logs only                              |
-| Docker images, docker-compose                                                   | Not built | Phase 5                                                         |
-| Kubernetes, Helm, Terraform                                                     | Not built | Phase 5; needs approval before any cloud resource               |
-| GitHub Actions CI                                                               | Not built | `.github/workflows` is empty                                    |
-| Git history                                                                     | None      | Nothing is committed yet; the repository is all untracked files |
+| Component                                                                       | Status    | Notes                                                                   |
+| ------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------- |
+| Shared contracts (`packages/contracts`)                                         | Built     | Zod schemas and error codes                                             |
+| API: auth, catalogue, holds, bookings, payments, outbox, sandbox, admin, health | Built     | NestJS modular monolith                                                 |
+| Database schema, migrations, CHECK constraints                                  | Built     | Three databases: dev, test, load                                        |
+| Seed data                                                                       | Built     | 3 theatres, 5 movies, 84 shows; fixed dev logins                        |
+| Customer web app (`apps/web`, Next.js)                                          | Built     | Browse, seat map and hold, sandbox payment, bookings; polling, not live |
+| Theatre portal, super-admin portal, engineering playground                      | Not built | Phase 4                                                                 |
+| Redis-backed rate limiting, cache, waiting room                                 | Not built | Phase 2                                                                 |
+| RabbitMQ transport for outbox events                                            | Not built | Phase 3 (dispatch is in-process today)                                  |
+| WebSocket seat updates                                                          | Not built | Phase 3                                                                 |
+| Razorpay test-mode adapter                                                      | Not built | Phase 2; sandbox gateway is the only adapter                            |
+| OpenTelemetry, Prometheus, Grafana                                              | Not built | Phase 3; request ids and logs only                                      |
+| Docker images, docker-compose                                                   | Not built | Phase 5                                                                 |
+| Kubernetes, Helm, Terraform                                                     | Not built | Phase 5; needs approval before any cloud resource                       |
+| GitHub Actions CI                                                               | Not built | `.github/workflows` is empty                                            |
+| Git history                                                                     | None      | Nothing is committed yet; the repository is all untracked files         |
 
 ## Known issues and open items
 

@@ -32,7 +32,7 @@ throughput, with invariants intact.
 
 ## Phase 4 — Products
 
-- Customer web app (Next.js): browse, pick seats, checkout, bookings
+- Customer web app (Next.js): built in basic form (browse, pick seats, checkout, bookings). Next: live seat updates, tests, and token storage in httpOnly cookies
 - Theatre portal: shows, pricing, bookings for their screens
 - Super-admin portal: bookings, outbox health, refunds
 - Engineering playground: reproduce each scenario from the UI, with live measured results
