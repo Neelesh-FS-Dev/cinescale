@@ -1,0 +1,11 @@
+node_modules
+dist
+build
+.next
+coverage
+src/generated
+package-lock.json
+docs/benchmarks/results/
+docs/benchmarks/SUMMARY.md
+docs/test-catalogue.md
+load-tests/.generated/

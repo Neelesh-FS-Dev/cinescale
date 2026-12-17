@@ -1,0 +1,270 @@
+// CineScale relational model.
+//
+// Invariants enforced here (see docs/architecture/er-diagram.md):
+//  * ShowSeat is the inventory row: exactly one per (show, seat). Its row lock is the
+//    serialization point for seat reservation, so two bookings can never own one seat.
+//  * BookingSeat is the immutable record of what a booking bought (kept after cancellation).
+//  * WebhookEvent and IdempotencyKey have unique keys so duplicates are rejected by the DB.
+//  * OutboxEvent is written in the same transaction as the state change it describes.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  THEATRE_MANAGER
+  SUPER_ADMIN
+}
+
+enum SeatCategory {
+  STANDARD
+  PREMIUM
+  RECLINER
+}
+
+enum ShowSeatStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+}
+
+enum BookingStatus {
+  RESERVED
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+  FAILED
+}
+
+enum PaymentStatus {
+  CREATED
+  CAPTURED
+  REFUND_PENDING
+  REFUNDED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  DEAD
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(320)
+  name         String   @db.VarChar(120)
+  passwordHash String   @db.VarChar(100)
+  role         UserRole @default(CUSTOMER)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  bookings Booking[]
+}
+
+model Theatre {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(160)
+  city      String   @db.VarChar(80)
+  address   String   @db.VarChar(300)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  screens Screen[]
+
+  @@index([city])
+}
+
+model Screen {
+  id        String   @id @default(uuid()) @db.Uuid
+  theatreId String   @db.Uuid
+  name      String   @db.VarChar(80)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  theatre Theatre @relation(fields: [theatreId], references: [id], onDelete: Cascade)
+  seats   Seat[]
+  shows   Show[]
+
+  @@unique([theatreId, name])
+}
+
+/// A physical seat in a screen's layout. Row is a letter label ("A"), number is 1-based.
+model Seat {
+  id       String       @id @default(uuid()) @db.Uuid
+  screenId String       @db.Uuid
+  row      String       @db.VarChar(4)
+  number   Int
+  category SeatCategory @default(STANDARD)
+
+  screen       Screen        @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  showSeats    ShowSeat[]
+  bookingSeats BookingSeat[]
+
+  @@unique([screenId, row, number])
+}
+
+model Movie {
+  id              String   @id @default(uuid()) @db.Uuid
+  title           String   @db.VarChar(200)
+  synopsis        String   @db.VarChar(2000)
+  durationMinutes Int
+  language        String   @db.VarChar(40)
+  genres          String[]
+  certificate     String   @db.VarChar(10)
+  releaseDate     DateTime @db.Date
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  shows Show[]
+
+  @@index([title])
+}
+
+model Show {
+  id        String   @id @default(uuid()) @db.Uuid
+  movieId   String   @db.Uuid
+  screenId  String   @db.Uuid
+  startsAt  DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  movie    Movie       @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  screen   Screen      @relation(fields: [screenId], references: [id], onDelete: Restrict)
+  prices   ShowPrice[]
+  seats    ShowSeat[]
+  bookings Booking[]
+
+  @@unique([screenId, startsAt])
+  @@index([movieId, startsAt])
+}
+
+model ShowPrice {
+  showId      String       @db.Uuid
+  category    SeatCategory
+  amountMinor Int // paise (INR minor units)
+
+  show Show @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@id([showId, category])
+}
+
+/// Live inventory state for one seat in one show. The row lock on this table is the
+/// concurrency control for reservations. `bookingId` points at the booking that currently
+/// holds the seat (HELD or BOOKED); it is null when AVAILABLE.
+model ShowSeat {
+  id        String         @id @default(uuid()) @db.Uuid
+  showId    String         @db.Uuid
+  seatId    String         @db.Uuid
+  status    ShowSeatStatus @default(AVAILABLE)
+  bookingId String?        @db.Uuid
+  heldUntil DateTime?      @db.Timestamptz(3)
+  version   Int            @default(0)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+
+  show    Show     @relation(fields: [showId], references: [id], onDelete: Cascade)
+  seat    Seat     @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@unique([showId, seatId])
+  @@index([showId, status])
+  @@index([bookingId])
+  @@index([status, heldUntil])
+}
+
+model Booking {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @db.Uuid
+  showId        String        @db.Uuid
+  status        BookingStatus @default(RESERVED)
+  seatCount     Int
+  totalMinor    Int
+  expiresAt     DateTime?     @db.Timestamptz(3)
+  confirmedAt   DateTime?     @db.Timestamptz(3)
+  cancelledAt   DateTime?     @db.Timestamptz(3)
+  failureReason String?       @db.VarChar(120)
+  /// True when payment arrived after the hold expired and the seats were still free.
+  lateConfirmed Boolean       @default(false)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  show      Show          @relation(fields: [showId], references: [id], onDelete: Restrict)
+  seats     BookingSeat[]
+  liveSeats ShowSeat[]
+  payment   Payment?
+
+  @@index([status, expiresAt])
+  @@index([userId, createdAt])
+  @@index([showId])
+}
+
+model BookingSeat {
+  bookingId   String @db.Uuid
+  seatId      String @db.Uuid
+  showId      String @db.Uuid
+  amountMinor Int
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  seat    Seat    @relation(fields: [seatId], references: [id], onDelete: Restrict)
+
+  @@id([bookingId, seatId])
+  @@index([showId, seatId])
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  bookingId         String        @unique @db.Uuid
+  provider          String        @db.VarChar(40)
+  providerOrderId   String        @unique @db.VarChar(120)
+  providerPaymentId String?       @unique @db.VarChar(120)
+  providerRefundId  String?       @unique @db.VarChar(120)
+  amountMinor       Int
+  status            PaymentStatus @default(CREATED)
+  capturedAt        DateTime?     @db.Timestamptz(3)
+  refundedAt        DateTime?     @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+}
+
+/// Stores the first response for a (user, Idempotency-Key) pair so retries return it verbatim.
+model IdempotencyKey {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  key         String   @db.VarChar(255)
+  route       String   @db.VarChar(200)
+  requestHash String   @db.VarChar(64)
+  statusCode  Int?
+  response    Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, key])
+}
+
+/// Provider webhook deduplication. The provider's event id is the primary key.
+model WebhookEvent {
+  id          String    @id @db.VarChar(120)
+  provider    String    @db.VarChar(40)
+  type        String    @db.VarChar(80)
+  receivedAt  DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt DateTime? @db.Timestamptz(3)
+}
+
+/// Transactional outbox. Written in the same transaction as the state change it describes.
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  aggregateId   String       @db.VarChar(64)
+  type          String       @db.VarChar(80)
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  nextAttemptAt DateTime     @default(now()) @db.Timestamptz(3)
+  lastError     String?      @db.VarChar(500)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  publishedAt   DateTime?    @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([aggregateId])
+}

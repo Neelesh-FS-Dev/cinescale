@@ -1,0 +1,13 @@
+{
+  "bookingsByStatus": {
+    "RESERVED": 58
+  },
+  "inventoryByStatus": {
+    "AVAILABLE": 4,
+    "HELD": 116
+  },
+  "doubleClaimedSeats": 0,
+  "seatsOwnedByNonLiveBooking": 0,
+  "liveBookingSeatsNotOwnedByInventory": 0,
+  "invariantsHold": true
+}
